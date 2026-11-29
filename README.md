@@ -2,7 +2,7 @@
 
 **Private, AI-assisted non-destructive video editor.** Upload an MP4, review its timestamped transcript, accept or adjust Gemini-recommended filler/pause removals, preview the edited timeline locally, explicitly save immutable edit versions, and export a single hard-cut MP4—without ever modifying the original source video.
 
-🔗 **Live Demo:** [https://vercel.app](https://vercel.app)
+🔗 **Live Demo:** [https://vercel.app](https://clipforge-beige-omega.vercel.app)
 
 > **Live Demo Notes (Free-Tier Hosting):**
 > * **Upload Limit:** MP4 uploads are currently capped at **40 MB** to stay within free-tier storage and memory limits.
