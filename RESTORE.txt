@@ -1,0 +1,17 @@
+ClipForge source backup
+
+Includes current source, tests, concise docs, migrations, dependency
+manifests/lockfiles, safe environment examples and the synthetic test MP4.
+Excludes credentials, Git history, dependencies, runtime/build/test output
+and the large Sintel trailer. No cloud media is backed up here.
+
+Extract ClipForge and follow README.md to restore dependencies and run it.
+Create backend .env and frontend .env.local from their .env.example files
+with your own credentials. Existing Supabase already has 001/002/003:
+DO NOT rerun those migrations. For a new Supabase project, follow the
+documented fresh 001 -> 002 -> 003 order. The security audit SQL is read-only,
+not a numbered migration. Docker images/container state are not included.
+
+Deletion removes current files promptly, retaining a later safety sweep
+until upload grants expire. Final cleanup is not implied by this backup.
+The optional Sintel sample can be downloaded using its README source link.

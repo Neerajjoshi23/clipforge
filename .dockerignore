@@ -1,0 +1,15 @@
+.git
+**/.env
+**/.env.*
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.pytest-*
+**/node_modules
+**/dist
+**/.runtime
+frontend
+docs
+supabase
+scripts
+samples

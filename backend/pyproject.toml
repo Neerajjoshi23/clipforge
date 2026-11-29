@@ -1,0 +1,27 @@
+[project]
+name = "clipforge-backend"
+version = "0.1.0"
+description = "ClipForge authenticated API and media worker"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.34,<1",
+    "httpx>=0.28,<1",
+    "pydantic-settings>=2.8,<3",
+    "python-dotenv>=1,<2",
+    "imageio-ffmpeg>=0.6,<1",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["clipforge*"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,40 @@
+services:
+  api:
+    build: .
+    env_file: backend/.env
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,uid=10001,gid=10001,mode=1770
+    mem_limit: 512m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)); raise SystemExit(0 if r['status']=='ok' else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+  worker:
+    build: .
+    env_file: backend/.env
+    command: ["python", "-m", "clipforge.worker"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=768m,uid=10001,gid=10001,mode=1770
+    mem_limit: 1536m
+    cpus: 1.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
