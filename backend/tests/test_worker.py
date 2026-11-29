@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from clipforge.errors import AppError
-from clipforge.settings import Settings
+from clipforge.core.errors import AppError
+from clipforge.core.settings import Settings
 from clipforge.worker import Lease, process_job, run_deletion_once, run_once, stage
 
 

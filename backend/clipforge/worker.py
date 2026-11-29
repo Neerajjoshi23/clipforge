@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from uuid import UUID
 
-from .errors import AppError
-from .media import export_video, extract_audio, inspect
-from .models import Range, Transcript
-from .providers import suggest, transcribe
-from .repository import Repository
-from .settings import Settings, get_settings
-from .storage_cleanup import purge_project_objects
+from .core.errors import AppError
+from .core.settings import Settings, get_settings
+from .domain.models import Range, Transcript
+from .integrations.providers import suggest, transcribe
+from .integrations.repository import Repository
+from .services.media import export_video, extract_audio, inspect
+from .services.storage_cleanup import purge_project_objects
 
 
 logger = logging.getLogger(__name__)

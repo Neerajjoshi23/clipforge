@@ -1,9 +1,9 @@
 import pytest
 
-from clipforge.errors import AppError
-from clipforge.models import Range, Segment, Transcript
-from clipforge.providers import milliseconds, resolve_suggestions, validate_transcript
-from clipforge.timeline import normalize, retained, source_to_output
+from clipforge.core.errors import AppError
+from clipforge.domain.models import Range, Segment, Transcript
+from clipforge.integrations.providers import milliseconds, resolve_suggestions, validate_transcript
+from clipforge.domain.timeline import normalize, retained, source_to_output
 
 
 def cuts(*pairs):

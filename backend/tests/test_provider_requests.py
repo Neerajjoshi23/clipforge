@@ -3,10 +3,10 @@ import json
 import httpx
 import pytest
 
-from clipforge.errors import AppError
-from clipforge.models import Segment, Transcript
-from clipforge.providers import provider_response, suggest, transcribe
-from clipforge.settings import Settings
+from clipforge.core.errors import AppError
+from clipforge.domain.models import Segment, Transcript
+from clipforge.integrations.providers import provider_response, suggest, transcribe
+from clipforge.core.settings import Settings
 
 
 def test_groq_mono_wav_request_uses_word_segment_timestamps(tmp_path, monkeypatch):
@@ -27,7 +27,7 @@ def test_groq_mono_wav_request_uses_word_segment_timestamps(tmp_path, monkeypatc
             "words": [{"start": 0, "end": 0.9, "word": "Hello"}],
         })
 
-    monkeypatch.setattr("clipforge.providers.httpx.Client", lambda **kwargs: real_client(
+    monkeypatch.setattr("clipforge.integrations.providers.httpx.Client", lambda **kwargs: real_client(
         transport=httpx.MockTransport(handler), **kwargs,
     ))
     assert transcribe(audio, 1000, Settings(_env_file=None, groq_key="test-key")).words[0].end_ms == 900
@@ -56,7 +56,7 @@ def test_gemini_configured_model_untrusted_text_and_structured_schema(monkeypatc
             "content": {"parts": [{"text": '{"suggestions":[{"segment_ids":["a"],"reason":"False start"}]}'}]},
         }]})
 
-    monkeypatch.setattr("clipforge.providers.httpx.Client", lambda **kwargs: real_client(
+    monkeypatch.setattr("clipforge.integrations.providers.httpx.Client", lambda **kwargs: real_client(
         transport=httpx.MockTransport(handler), **kwargs,
     ))
     overrides = {"gemini_model": model} if model else {}

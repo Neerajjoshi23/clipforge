@@ -5,8 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from clipforge import media
-from clipforge.errors import AppError
+from clipforge.services import media
+from clipforge.core.errors import AppError
 
 
 def test_subprocess_environment_does_not_inherit_credentials_or_loader_proxy_settings(monkeypatch):

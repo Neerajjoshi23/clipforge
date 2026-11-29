@@ -1,12 +1,13 @@
-import { test, expect } from '@playwright/test'
+﻿import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { readFileSync } from 'node:fs'
-import type { DeletionStatus, Job, Project, Version } from '../src/lib/contracts'
+import { existsSync, readFileSync } from 'node:fs'
+import type { DeletionStatus, Job, Project, Version } from '../src/api/contracts'
 
-const env = readFileSync(new URL('../.env.local', import.meta.url), 'utf8')
-const publicUrl = env.match(/^VITE_SUPABASE_URL=(.*)$/m)?.[1].trim().replace(/^["']|["']$/g, '')
-const apiOrigin = env.match(/^VITE_API_URL=(.*)$/m)?.[1].trim().replace(/^["']|["']$/g, '')
+const env = existsSync(new URL('../.env.local', import.meta.url)) ? readFileSync(new URL('../.env.local', import.meta.url), 'utf8') : ''
+const fromEnv = (key: string) => process.env[key] ?? env.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1].trim().replace(/^["']|["']$/g, '')
+const publicUrl = fromEnv('VITE_SUPABASE_URL')
+const apiOrigin = fromEnv('VITE_API_URL')
 if (!publicUrl || !apiOrigin) throw new Error('Browser tests require the public frontend configuration.')
 const storageKey = `sb-${new URL(publicUrl).hostname.split('.')[0]}-auth-token`
 const userId = '00000000-0000-4000-8000-000000000001'
@@ -64,6 +65,21 @@ async function setup(page: Page, additionalProjects: Project[] = [], initialDele
   }
   const expiry = Math.floor(Date.now() / 1000) + 3600
   const token = `${Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: userId, exp: expiry, role: 'authenticated' })).toString('base64url')}.test`
+  await page.addInitScript(() => {
+    // Deterministic metadata for blob previews: the fixture bytes are not a real MP4. Set window.__realProbe to use the browser decoder.
+    const w = window as unknown as { __probeSeconds?: number; __realProbe?: boolean }
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      ...descriptor,
+      set(value: string) {
+        if (w.__realProbe || !String(value).startsWith('blob:')) { descriptor.set!.call(this, value); return }
+        setTimeout(() => {
+          Object.defineProperty(this, 'duration', { value: w.__probeSeconds ?? 8, configurable: true })
+          this.dispatchEvent(new Event('loadedmetadata'))
+        })
+      },
+    })
+  })
   await page.addInitScript(({ storageKey, token, expiry, userId }) => {
     localStorage.setItem(storageKey, JSON.stringify({ access_token: token, refresh_token: 'test-refresh', expires_at: expiry, expires_in: 3600, token_type: 'bearer', user: { id: userId, email: 'editor@example.test', app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' } }))
   }, { storageKey, token, expiry, userId })
@@ -668,6 +684,22 @@ test('upload preflight blocks 72 MiB and 40 MiB plus one byte before product or 
   expect(mutations).toBe(0)
 })
 
+test('motion enrichment scales the drop target only when reduced motion is not requested', async ({ page }) => {
+  const dropScale = async () => {
+    await page.getByRole('button', { name: 'New project', exact: true }).click()
+    const zone = page.locator('.upload-dropzone')
+    await zone.dispatchEvent('dragover', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) })
+    await expect(zone).toHaveClass(/dragging/)
+    await page.waitForTimeout(500)
+    return zone.evaluate(element => getComputedStyle(element).transform)
+  }
+  await setup(page)
+  expect(await dropScale()).toMatch(/^matrix\(1\.02/)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload()
+  expect(await dropScale()).toBe('none')
+})
+
 test('reduced motion disables the ambient gradient and dialogs share editor typography', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await setup(page)
@@ -1076,4 +1108,152 @@ test('job toasts notify initiated operations once, never recovered history or ba
   await expect(page.getByRole('link', { name: 'Download MP4', exact: false })).toBeVisible()
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   expect(state.exports).toHaveLength(1)
+})
+
+test('dropping a file applies the same validation as choosing one', async ({ page }) => {
+  await setup(page)
+  await page.getByRole('button', { name: 'New project', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const drop = (size: number) => dialog.locator('.upload-dropzone').evaluate((zone, size) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([new Uint8Array(size)], 'dropped.mp4', { type: 'video/mp4' }))
+    zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  }, size)
+  await drop(40 * 1024 * 1024 + 1)
+  await expect(dialog.getByRole('alert')).toContainText('The upload limit is 40 MB')
+  await expect(dialog.locator('.upload-dropzone')).toHaveClass(/invalid/)
+  await drop(1024)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.locator('.upload-dropzone')).toHaveClass(/has-file/)
+  await expect(dialog.getByRole('button', { name: 'Upload & transcribe', exact: true })).toBeEnabled()
+})
+
+test('desktop first viewport keeps version selection and Export MP4 reachable without scrolling', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/p1')
+  const exportButton = page.getByRole('button', { name: 'Export MP4' })
+  await expect(exportButton).toBeVisible()
+  for (const target of [exportButton, page.getByRole('combobox', { name: 'Saved version to export' }), page.getByRole('button', { name: 'Save', exact: true })]) {
+    const box = await target.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(900)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('color contrast passes on populated editor, hint tooltip, upload dialog and processing states', async ({ page }) => {
+  const state = await setup(page)
+  test.setTimeout(90_000)
+  const contrast = async () => expect((await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()).violations).toEqual([])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/p1')
+  await page.getByRole('tab', { name: 'Transcript' }).waitFor()
+  await page.getByRole('tab', { name: 'AI suggestions' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).hover()
+  await page.getByText('Sign out', { exact: true }).waitFor()
+  await contrast()
+  await page.getByRole('tab', { name: 'Transcript' }).click()
+  await contrast()
+  await page.getByRole('button', { name: 'Select range to cut' }).click()
+  const track = (await page.getByRole('group', { name: /Source timeline/ }).boundingBox())!
+  await page.mouse.move(track.x + track.width * 0.2, track.y + 10); await page.mouse.down(); await page.mouse.move(track.x + track.width * 0.5, track.y + 10)
+  await contrast()
+  await page.mouse.up()
+  await expect(page.getByRole('slider', { name: 'Cut 1 start' })).toBeVisible()
+  await contrast()
+  await page.getByRole('button', { name: 'New project', exact: true }).click()
+  await page.locator('#source-file').evaluate(input => {
+    if (!(input instanceof HTMLInputElement)) return
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([new Uint8Array(41 * 1024 * 1024)], 'huge.mp4', { type: 'video/mp4' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  await contrast()
+  await page.keyboard.press('Escape')
+  state.project.status = 'processing'; state.project.duration_ms = null; state.project.transcript = null; state.project.latest_version_id = null
+  state.jobs = [{ id: 'tr1', project_id: 'p1', type: 'transcribe', status: 'running', stage: 'transcribe', error: null, result: null }]
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Processing steps' })).toBeVisible()
+  await contrast()
+})
+
+test('dragging on the timeline creates one undoable cut; Escape and tiny drags commit nothing', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/p1')
+  await page.getByRole('button', { name: 'Select range to cut' }).click()
+  const box = (await page.getByRole('group', { name: /Source timeline/ }).boundingBox())!
+  const x = (fraction: number) => box.x + box.width * fraction
+  const y = box.y + box.height / 2
+  await page.mouse.move(x(0.25), y); await page.mouse.down(); await page.mouse.move(x(0.4), y); await page.mouse.move(x(0.5), y)
+  await page.keyboard.press('Escape'); await page.mouse.up()
+  await expect(page.getByText('Nothing removed yet.')).toBeVisible()
+  await page.mouse.move(x(0.6), y); await page.mouse.down(); await page.mouse.move(x(0.601), y); await page.mouse.up()
+  await expect(page.getByText('Nothing removed yet.')).toBeVisible()
+  await page.mouse.move(x(0.25), y); await page.mouse.down(); await page.mouse.move(x(0.4), y); await page.mouse.move(x(0.5), y); await page.mouse.up()
+  await expect(page.locator('#cut-0-start')).toHaveValue('2')
+  await expect(page.locator('#cut-0-end')).toHaveValue('4')
+  await page.getByRole('button', { name: 'Undo last cut edit' }).click()
+  await expect(page.getByText('Nothing removed yet.')).toBeVisible()
+})
+
+test('timeline handles adjust a cut by drag and keyboard, clamp, merge and protect the whole source', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/p1')
+  await page.getByRole('button', { name: 'Select range to cut' }).click()
+  const box = (await page.getByRole('group', { name: /Source timeline/ }).boundingBox())!
+  const x = (fraction: number) => box.x + box.width * fraction
+  const y = box.y + box.height / 2
+  await page.mouse.move(x(0.25), y); await page.mouse.down(); await page.mouse.move(x(0.5), y); await page.mouse.up()
+  await page.getByRole('button', { name: 'Done selecting' }).click()
+  const end = page.getByRole('slider', { name: 'Cut 1 end' })
+  await end.press('ArrowRight')
+  await expect(page.locator('#cut-0-end')).toHaveValue('4.1')
+  const endBox = (await end.boundingBox())!
+  await page.mouse.move(endBox.x + endBox.width / 2, y); await page.mouse.down(); await page.mouse.move(x(0.75), y); await page.mouse.up()
+  await expect(page.locator('#cut-0-end')).toHaveValue('6')
+  await page.getByRole('slider', { name: 'Cut 1 start' }).press('Home')
+  await page.getByRole('button', { name: 'Undo last cut edit' }).click()
+  await expect(page.locator('#cut-0-end')).toHaveValue('4.1')
+  await page.getByRole('slider', { name: 'Cut 1 start' }).focus()
+  for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('#cut-0-start')).toHaveValue('0')
+  await end.focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(page.getByRole('alert').filter({ hasText: 'Keep at least some of the video' })).toBeVisible()
+})
+
+test('upload checks video length before any request: 5:00 allowed, longer or unreadable blocked, replacement re-checks', async ({ page }) => {
+  await setup(page)
+  const writes: string[] = []
+  page.on('request', request => { if (request.method() !== 'GET' && request.method() !== 'OPTIONS') writes.push(`${request.method()} ${request.url()}`) })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New project', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const submit = dialog.getByRole('button', { name: 'Upload & transcribe', exact: true })
+  await page.locator('#project-name').fill('Length check')
+  const choose = (name: string, bytes = 1024) => page.locator('#source-file').setInputFiles({ name, mimeType: 'video/mp4', buffer: Buffer.alloc(bytes, 1) })
+  await page.evaluate(() => { (window as unknown as { __probeSeconds: number }).__probeSeconds = 300 })
+  await choose('exact.mp4')
+  await expect(submit).toBeEnabled()
+  await page.evaluate(() => { (window as unknown as { __probeSeconds: number }).__probeSeconds = 300.6 })
+  await choose('long.mp4')
+  await expect(dialog.getByRole('alert')).toContainText('limit is 5 minutes')
+  await expect(submit).toBeDisabled()
+  await page.evaluate(() => { (window as unknown as { __probeSeconds: number }).__probeSeconds = 60 })
+  await choose('short.mp4')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(submit).toBeEnabled()
+  await page.evaluate(() => { (window as unknown as { __realProbe: boolean }).__realProbe = true })
+  await choose('broken.mp4')
+  await expect(dialog.getByRole('alert')).toContainText(/could not be read|took too long/)
+  await expect(submit).toBeDisabled()
+  expect(writes).toEqual([])
 })

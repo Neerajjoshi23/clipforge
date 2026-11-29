@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clipforge.api import app, repository
-from clipforge.repository import Repository
-from clipforge.settings import Settings
+from clipforge.integrations.repository import Repository
+from clipforge.core.settings import Settings
 
 
 OWNER = str(uuid4())

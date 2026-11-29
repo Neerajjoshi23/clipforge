@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from clipforge.errors import AppError
-from clipforge.media import Metadata, decoded_duration, export_video, extract_audio, ffmpeg, filter_file_option, inspect, run_media
-from clipforge.models import Range
+from clipforge.core.errors import AppError
+from clipforge.services.media import Metadata, decoded_duration, export_video, extract_audio, ffmpeg, filter_file_option, inspect, run_media
+from clipforge.domain.models import Range
 
 
 @pytest.fixture
@@ -89,7 +89,7 @@ def test_corrupt_media_and_timeout_have_explicit_errors(tmp_path, monkeypatch):
 def test_metadata_limits_reject_before_full_decode(tmp_path, monkeypatch, metadata):
     source = tmp_path / "test.mp4"
     source.write_bytes(b"mock metadata only")
-    monkeypatch.setattr("clipforge.media._fallback_probe", lambda _: metadata)
+    monkeypatch.setattr("clipforge.services.media._fallback_probe", lambda _: metadata)
     with pytest.raises(AppError):
         inspect(source, force_fallback=True, decode=False)
 
@@ -97,8 +97,8 @@ def test_metadata_limits_reject_before_full_decode(tmp_path, monkeypatch, metada
 def test_actual_decoded_frame_workload_not_just_claimed_fps(tmp_path, monkeypatch):
     source = tmp_path / "test.mp4"
     source.write_bytes(b"mock metadata only")
-    monkeypatch.setattr("clipforge.media._fallback_probe", lambda _: Metadata(3000, 320, 180, 30, "h264", "aac"))
-    monkeypatch.setattr("clipforge.media.run_media", lambda *_: subprocess.CompletedProcess(
+    monkeypatch.setattr("clipforge.services.media._fallback_probe", lambda _: Metadata(3000, 320, 180, 30, "h264", "aac"))
+    monkeypatch.setattr("clipforge.services.media.run_media", lambda *_: subprocess.CompletedProcess(
         [], 0, stdout=b"frame=1000000\r\nout_time_us=3000000\r\n", stderr=b"",
     ))
     with pytest.raises(AppError) as error:
@@ -144,8 +144,8 @@ def decoded_timestamps(video_end: float, audio_end: float) -> bytes:
 def test_decode_duration_uses_last_presentation_frame_not_shorter_audio_mux_progress(tmp_path, monkeypatch):
     source = tmp_path / "test.mp4"
     source.write_bytes(b"mock metadata only")
-    monkeypatch.setattr("clipforge.media._fallback_probe", lambda _: Metadata(3000, 320, 180, 30, "h264", "aac"))
-    monkeypatch.setattr("clipforge.media.run_media", lambda *_: subprocess.CompletedProcess(
+    monkeypatch.setattr("clipforge.services.media._fallback_probe", lambda _: Metadata(3000, 320, 180, 30, "h264", "aac"))
+    monkeypatch.setattr("clipforge.services.media.run_media", lambda *_: subprocess.CompletedProcess(
         [], 0, stdout=b"frame=90\nout_time_us=2500000\n",
         stderr=decoded_timestamps(3, 2.5),
     ))
@@ -156,8 +156,8 @@ def test_decode_duration_uses_last_presentation_frame_not_shorter_audio_mux_prog
 def test_spoofed_container_duration_still_rejected_after_full_decode(tmp_path, monkeypatch):
     source = tmp_path / "test.mp4"
     source.write_bytes(b"mock metadata only")
-    monkeypatch.setattr("clipforge.media._fallback_probe", lambda _: Metadata(5000, 320, 180, 30, "h264", "aac"))
-    monkeypatch.setattr("clipforge.media.run_media", lambda *_: subprocess.CompletedProcess(
+    monkeypatch.setattr("clipforge.services.media._fallback_probe", lambda _: Metadata(5000, 320, 180, 30, "h264", "aac"))
+    monkeypatch.setattr("clipforge.services.media.run_media", lambda *_: subprocess.CompletedProcess(
         [], 0, stdout=b"frame=90\nout_time_us=5000000\n",
         stderr=decoded_timestamps(3, 2.5),
     ))

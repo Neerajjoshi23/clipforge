@@ -1,26 +1,33 @@
 # ClipForge frontend
 
-React + TypeScript, Vite, TanStack Query, Supabase Auth/Storage, and CLI-generated shadcn/ui (Base UI). No Next.js or autosave.
+React/TypeScript + Vite, TanStack Query, Supabase and shadcn/Base UI.
+See the [root README](../README.md) for prerequisites, backend and database setup.
+
+From the repository root:
 
 ```powershell
-Set-Location C:\Users\neerajj\Desktop\ClipForge\frontend
-npm ci
-npm run dev
-npm run build
-npm run lint
-npm run test
-npx playwright install chromium
-npm run test:browser
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
-If npm 10 crashes inside Arborist with `edgesOut`, use `npx --yes npm@11 ci`. The initial installation was repaired using npm 11 without disabling peer validation.
+Only public `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL`
+belong in `frontend\.env.local`. Restart Vite after changes; never expose backend keys.
 
-Provide only public configuration in `.env.local`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_URL`. Never place backend provider/service-role secrets in Vite configuration. Restart Vite after configuration changes.
+## Checks
 
-The API contract is `..\docs\API-CONTRACT.md`; frontend design is `..\docs\Frontend-LLD.md`. Run the API, worker and database setup before exercising project flows. Missing setup is displayed as an error, not demo data.
+Run in a separate terminal:
 
-Browser tests require a running Vite server at `http://127.0.0.1:5173`. They intercept product/auth/storage requests, generate local test video, and never create a real account or write to Supabase. Test fixtures are not shipped in the application.
+```powershell
+npm --prefix frontend run build
+npm --prefix frontend run lint
+npm --prefix frontend test
+```
 
-Edits stay in tab memory; explicit Save creates immutable versions. Reload discards unsaved edits after a browser warning. Export always references a selected saved version. Browser preview uses approximate seeks; the rendered MP4 is authoritative.
+Browser tests (`npm --prefix frontend run test:browser`) need a running Vite server.
+Use dummy public configuration and the same isolated `PLAYWRIGHT_PORT` in both
+terminals, not an unrelated running checkout. Fixtures intercept auth/API/storage;
+they do not validate live providers or production data.
 
-Incomplete uploads can resume with the original filename. Delete requires destructive confirmation; pending removal stays visible and read-only while GET status polling waits for verified cleanup. Cleanup failures offer an explicit retry. Only confirmed deletion removes the project from the workspace; live deletion requires the reviewed follow-up database migration and backend deployment.
+[Frontend LLD](../docs/Frontend-LLD.md) owns draft/Save, visual cuts, duration
+preflight, cleanup, Motion/reduced-motion and verification boundaries.
+[API contract](../docs/API-CONTRACT.md) owns requests and DTOs.

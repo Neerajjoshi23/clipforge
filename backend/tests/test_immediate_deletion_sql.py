@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 import httpx
 
-from clipforge.repository import Repository
-from clipforge.settings import Settings
+from clipforge.integrations.repository import Repository
+from clipforge.core.settings import Settings
 from clipforge.worker import Lease, run_deletion_once
 
 from test_sql import database, db, isolated_database, literal, owners

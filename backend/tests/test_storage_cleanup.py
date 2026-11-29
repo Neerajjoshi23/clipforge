@@ -5,8 +5,8 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from clipforge.errors import AppError
-from clipforge.storage_cleanup import PAGE_SIZE, project_prefix, purge_project_objects
+from clipforge.core.errors import AppError
+from clipforge.services.storage_cleanup import PAGE_SIZE, project_prefix, purge_project_objects
 
 
 def repository(handler):

@@ -1,10 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
-import { AuthProvider } from './components/auth'
+import { AuthProvider } from './components/auth/auth'
 import { UserQueries } from './components/providers'
-import './index.css'
-import App from './App.tsx'
+import '@/styles/index.css'
+import App from '@/pages/workspace-page'
 
 const router = createBrowserRouter([
   { path: '/', element: <App /> },

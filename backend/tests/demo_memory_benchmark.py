@@ -16,9 +16,9 @@ from uuid import uuid4
 
 import httpx
 
-from clipforge.media import _probe, ffmpeg
-from clipforge.models import Range
-from clipforge.timeline import retained
+from clipforge.services.media import _probe, ffmpeg
+from clipforge.domain.models import Range
+from clipforge.domain.timeline import retained
 
 
 def main():

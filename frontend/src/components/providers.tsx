@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuth } from '@/lib/auth-context'
+import { useAuth } from '@/hooks/auth-context'
 import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { MotionConfig } from 'motion/react'
 import { toast } from 'sonner'
 
 export function UserQueries({ children }: { children: ReactNode }) {
@@ -14,5 +16,5 @@ function QueryScope({ children }: { children: ReactNode }) {
     defaultOptions: { queries: { staleTime: 10000, gcTime: 5 * 60 * 1000, retry: 1, refetchOnWindowFocus: true } },
   }))
   useEffect(() => () => { void client.cancelQueries(); client.clear(); toast.dismiss() }, [client])
-  return <QueryClientProvider client={client}>{children}<Toaster theme="dark" richColors closeButton position="bottom-right" duration={4000} /></QueryClientProvider>
+  return <QueryClientProvider client={client}><MotionConfig reducedMotion="user"><TooltipProvider>{children}</TooltipProvider></MotionConfig><Toaster theme="dark" richColors closeButton position="bottom-right" duration={4000} /></QueryClientProvider>
 }

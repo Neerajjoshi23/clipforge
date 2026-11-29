@@ -1,11 +1,8 @@
 # ClipForge - High-Level Design
 
-ClipForge is a private, AI-assisted video editor. Upload one MP4, review its
-timestamped transcript, accept recommended removals, preview the remaining
-content, explicitly save decisions, and export one edited MP4. The original
-never changes. Technology rationale and deployment belong in
-[Decisions](ClipForge-Decisions.md); DTOs and routes are in
-[API contract](API-CONTRACT.md).
+One immutable MP4, a local edit-decision draft, saved versions, and one joined
+export. [Decisions](ClipForge-Decisions.md) owns technology/deployment rationale;
+[API contract](API-CONTRACT.md) owns routes and DTOs.
 
 ## Product workflow
 
@@ -21,12 +18,8 @@ never changes. Technology rationale and deployment belong in
 | Export | Render a chosen saved version from the original into one MP4 |
 | Delete | Confirm, remove from active navigation, retain cleanup/retry view until safe verified completion |
 
-Acceptance is not saving; saving is not exporting. Upload and transcription
-persist source assets, but user edits have **no autosave**. Suggestion results
-are processing artifacts, not accepted edit decisions.
-
-Deleting a project removes its assets/history rather than modifying an
-immutable original or saved version.
+Acceptance is not saving; saving is not exporting. Processing persists source
+and suggestion artifacts, but edit decisions have **no autosave**.
 
 ## Components
 
@@ -51,55 +44,23 @@ media access. Postgres owns immutable versions and durable processing state.
 The separate worker validates media, transcribes, suggests, and renders.
 Gemini recommends removals only: it has no tools or authority to apply edits.
 
-## Upload and transcription
+Frontend separates pages/components/hooks/API/utilities/styles;
+[Frontend LLD](Frontend-LLD.md) owns interaction/state boundaries.
+Backend separates HTTP, configuration, domain, integrations and media services;
+[Backend LLD](Backend-LLD.md#code-organization) owns transactions and worker rules.
 
-```mermaid
-sequenceDiagram
-    participant U as Browser
-    participant A as API
-    participant S as Private Storage
-    participant D as Postgres
-    participant W as Worker
-    participant G as Groq
-    U->>A: Create owned project
-    U->>A: Request signed upload access
-    U->>S: Upload original MP4 without overwrite
-    U->>A: Confirm upload with idempotency key
-    A->>D: Enqueue transcribe job
-    W->>D: Atomically claim lease
-    W->>S: Download original
-    W->>W: Inspect, decode, extract mono audio
-    W->>G: Request segment and word timestamps
-    W->>D: Publish validated transcript with active token
-    U->>A: Poll job and read ready project
-```
+## Processing flow
 
-## Suggestions, explicit Save, export
+Upload directly to private storage with signed access, then enqueue transcription.
+The worker claims a lease, validates the source, extracts audio, calls Groq and
+publishes a checked transcript. Suggestions use a transcript snapshot and return
+validated segment-referenced removals; they never edit a saved version.
 
-```mermaid
-sequenceDiagram
-    participant U as Browser
-    participant A as API
-    participant D as Postgres
-    participant W as Worker
-    participant G as Gemini
-    participant S as Private Storage
-    U->>A: Request suggestions
-    A->>D: Queue source transcript snapshot
-    W->>G: Request structured segment-referenced removals
-    W->>D: Publish validated suggestions
-    U->>U: Accept, adjust, undo, preview locally
-    U->>A: Save removals and expected latest version
-    A->>D: Transaction: conflict check, version, latest pointer
-    U->>A: Export saved version ID
-    A->>D: Queue immutable source/version snapshot
-    W->>S: Download original
-    W->>W: Trim retained intervals, concatenate, re-encode
-    W->>W: Verify playable duration and output size
-    W->>S: Write attempt-specific private output
-    W->>D: Publish only if lease token is current
-    U->>A: Request short-lived download access
-```
+Save atomically creates a version and advances the latest pointer after conflict
+checks. Export snapshots that saved version, renders retained source intervals,
+verifies output, and publishes an attempt-specific private object only while its
+lease is current. The browser polls jobs and requests short-lived playback/download
+access. Media and provider failures remain visible, never success fallbacks.
 
 ## Editor state and time mapping
 
@@ -114,17 +75,9 @@ half-open `[start_ms, end_ms)`, sorted, and merged when overlapping or touching.
 Retained intervals are their complement within source duration, in source
 order. Out-of-bounds ranges and removing all content are rejected.
 
-For retained interval `[s, e)` with `p` preceding retained milliseconds:
-
-```text
-source t -> output p + (t - s)
-output u -> source s + (u - p)
-```
-
-Removing `20-40s` and `50-120s` from a `240s` original retains `0-20s`,
-`40-50s`, `120-240s`: one `150s` output. Preview seeks past removals and uses
-the same mapping. Browser seeks are approximate; the verified export is
-the final render authority.
+Preview skips removals using source/edited-time mapping. Browser seeks are
+approximate; verified export is the final authority. Mapping equations and
+render checks belong in [Backend LLD](Backend-LLD.md#timeline-and-export).
 
 ## Persistent entities
 
@@ -144,21 +97,16 @@ render another export and never follow a changing latest-version pointer.
 
 ## Confirmed project deletion
 
-Deletion requires explicit confirmation, including discarding an unsaved
-draft. Active queued/running media work blocks deletion before any fence.
-Accepted deletion removes the project from active navigation but retains a
-read-only cleanup-management view. The new two-phase worker flow cleans current
-owned files immediately when free, then waits for outstanding grants before
-final verification and history removal. The reviewed two-phase migration/image
-are now locally activated; initial cleanup does not imply final erasure.
-The browser polls deletion status; failure retains a retryable card and fence.
-Only verified cleanup/database finalization is reported as deleted.
+Confirm deletion and unsaved-draft loss explicitly. Queued/running media work
+blocks it before fencing; accepted deletion leaves active navigation but keeps
+cleanup/retry access. The worker purges current files when free, then waits for
+upload-grant expiry and separated empty checks before removing assets/history.
+Initial emptiness or metadata 404 is not terminal deletion proof.
 
-Minimal owner-scoped receipts remain for retry/reload recovery and late-upload
-reconciliation. Signed capabilities and already in-flight uploads cannot be
-instantly revoked; cached/downloaded copies and external backups are outside
-instantaneous application deletion. Detailed timing/retention policy belongs
-in [Decisions](ClipForge-Decisions.md), not an immediate-erasure promise.
+Owner receipts support reload recovery and late-upload reconciliation.
+Signed capabilities, in-flight uploads, downloads/caches and external backups
+cannot be instantly revoked. See [Backend LLD](Backend-LLD.md#deletion-fence-and-cleanup)
+for protocol and [Decisions](ClipForge-Decisions.md#deletion-and-retention) for policy.
 
 ## Guarantees and V1 boundaries
 
@@ -169,5 +117,5 @@ in [Decisions](ClipForge-Decisions.md), not an immediate-erasure promise.
 - Invalid media/provider outputs fail visibly; no demo or success fallback.
 - Review/edit/playback controls should be keyboard accessible.
 - One source, one joined output, source aspect ratio, hard cuts only.
-- Separate clips, portrait crop, captions, transitions, multitrack editing,
+- Multiple output clips, portrait crop, captions, transitions, multitrack editing,
   collaboration, sharing, and publishing are deferred.
